@@ -1,0 +1,48 @@
+# .NET build and publish output
+[Bb]in/
+[Oo]bj/
+[Aa]rtifacts/
+[Pp]ublish/
+*.nupkg
+*.snupkg
+
+# Visual Studio and Rider local settings
+.vs/
+.idea/
+*.user
+*.suo
+*.rsuser
+*.userosscache
+*.sln.docstates
+*.sln.iml
+
+# VS Code: keep configurations that can be shared by the team
+.vscode/*
+!.vscode/launch.json
+!.vscode/tasks.json
+!.vscode/extensions.json
+
+# Test results and coverage output
+[Tt]est[Rr]esults/
+[Cc]overage/
+*.coverage
+*.coveragexml
+
+# Logs and temporary files
+[Ll]ogs/
+*.log
+*.tmp
+*.bak
+*.swp
+*~
+
+# Local environment files; allow templates to be committed
+.env
+.env.*
+!.env.example
+!.env.sample
+
+# Operating system files
+.DS_Store
+Thumbs.db
+Desktop.ini
