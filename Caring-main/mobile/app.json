@@ -1,0 +1,38 @@
+{
+  "expo": {
+    "name": "Cuidar de Quem Cuida",
+    "slug": "cuidar-de-quem-cuida",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#F6F4EF",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "pt.uma.cuidardequemcuida"
+    },
+    "android": {
+      "package": "pt.uma.cuidardequemcuida",
+      "adaptiveIcon": {
+        "backgroundColor": "#E2EFEC",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-secure-store",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "O microfone é usado para falares com o assistente."
+        }
+      ],
+      "expo-font"
+    ]
+  }
+}

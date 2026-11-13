@@ -1,0 +1,53 @@
+### Pedidos de teste para o Visual Studio (abre este ficheiro e carrega em "Send request").
+@api = http://localhost:5080
+
+GET {{api}}/api/health
+
+###
+POST {{api}}/api/auth/register
+Content-Type: application/json
+
+{
+  "name": "Maria Silva",
+  "email": "maria@example.com",
+  "password": "cuidar2026",
+  "confirmPassword": "cuidar2026"
+}
+
+###
+# @name login
+POST {{api}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "maria@example.com",
+  "password": "cuidar2026"
+}
+
+###
+@token = {{login.response.body.$.accessToken}}
+
+GET {{api}}/api/auth/me
+Authorization: Bearer {{token}}
+
+###
+POST {{api}}/api/records
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "mood": 2, "stress": 4 }
+
+###
+GET {{api}}/api/dashboard?period=week
+Authorization: Bearer {{token}}
+
+###
+POST {{api}}/api/chat/consent
+Authorization: Bearer {{token}}
+
+###
+POST {{api}}/api/chat/messages
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "text": "Hoje foi um dia muito cansativo.", "viaVoice": false }

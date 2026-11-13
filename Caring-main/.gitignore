@@ -1,0 +1,13 @@
+# Backend (.NET)
+backend/**/bin/
+backend/**/obj/
+backend/**/*.db
+backend/**/*.db-shm
+backend/**/*.db-wal
+backend/**/keys/
+.vs/
+*.user
+
+# App (as regras da app estão em mobile/.gitignore)
+mobile/node_modules/
+mobile/.expo/
