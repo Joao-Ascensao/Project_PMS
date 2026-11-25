@@ -10,9 +10,11 @@ public record RefreshRequest(string? RefreshToken);
 public record MeResponse(int Id, string Name, string Email, bool ChatConsent);
 
 // Registo emocional
-public record CreateRecordRequest(int Mood, int Stress);
+public record SaveRecordRequest(int Mood, int Stress);
 
 public record RecordDto(int Id, int Mood, int Stress, DateTime CreatedAt);
+
+public record TodayRecordResponse(DateOnly Date, RecordDto? Record);
 
 // Evolução (dashboard)
 public record DashboardDay(DateOnly Date, double? Mood, double? Stress, int Count);

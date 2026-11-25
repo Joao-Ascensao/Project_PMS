@@ -17,7 +17,7 @@ Projeto da unidade curricular de Processos e Métricas de Software, do Mestrado 
 |---|---|---|
 | RF1 | Criar conta | Registo com nome, email e palavra-passe, com validação dos campos |
 | RF2 | Iniciar e terminar sessão | Sessão guardada de forma segura no telemóvel e renovada automaticamente |
-| RF3 | Registo emocional | Humor e stress numa escala de 1 a 5, com carinhas |
+| RF3 | Registo emocional | Um registo de humor e stress por dia, com possibilidade de o corrigir no próprio dia |
 | RF4 | Chatbot de apoio emocional | Conversa com um modelo de linguagem, com histórico e contexto do último registo |
 | RF5 | Sugestões de descompressão | O assistente propõe uma pausa de cada vez: respiração, 5-4-3-2-1, alongamentos ou escrita |
 | RF6 | Evolução do bem-estar | Gráficos da última semana ou do último mês e o dia mais exigente do período |
@@ -73,6 +73,7 @@ netsh advfirewall firewall add rule name="Cuidar de Quem Cuida API" dir=in actio
 ```
 
 Para ver a app no browser do PC: `npm run web`.
+Para usar o microfone na versão web, abre a app em `localhost` no próprio PC ou através de HTTPS.
 
 ## Estrutura
 
@@ -102,7 +103,9 @@ docs/                 imagens deste README
 | `POST` | `/api/auth/login` | Iniciar sessão |
 | `POST` | `/api/auth/refresh` | Renovar o token de acesso |
 | `GET` | `/api/auth/me` | Dados da conta |
-| `POST` | `/api/records` | Guardar um registo emocional |
+| `POST` | `/api/records` | Guardar o primeiro registo emocional do dia (`409` se já existir) |
+| `GET` | `/api/records/today` | Consultar a data e o registo do dia |
+| `PUT` | `/api/records/{id}` | Corrigir o registo emocional do próprio dia |
 | `GET` | `/api/records?days=30` | Registos recentes |
 | `GET` | `/api/dashboard?period=week\|month` | Evolução por dia, médias e dia mais exigente |
 | `POST` | `/api/chat/consent` | Aceitar o aviso de privacidade do assistente |

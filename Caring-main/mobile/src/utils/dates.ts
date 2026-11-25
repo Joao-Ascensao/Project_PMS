@@ -12,8 +12,8 @@ export function parseDay(day: string): Date {
   return new Date(y, m - 1, d);
 }
 
-export function todayLabel(now = new Date()) {
-  return `Hoje · ${now.getDate()} de ${MONTHS[now.getMonth()]}`;
+export function todayLabel(day: string) {
+  return `Hoje · ${dayMonth(day)}`;
 }
 
 export function weekdayInitial(day: string) {

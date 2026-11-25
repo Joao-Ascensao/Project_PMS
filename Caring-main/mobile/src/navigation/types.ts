@@ -8,8 +8,8 @@ export type AuthStackParamList = {
 
 export type AppStackParamList = {
   Home: undefined;
-  Record: undefined;
-  RecordSaved: undefined;
+  Record: { editRecordId: number } | undefined;
+  RecordSaved: { recordId: number; edited: boolean };
   Chat: undefined;
   Exercise: { id: ExerciseId };
   Dashboard: undefined;

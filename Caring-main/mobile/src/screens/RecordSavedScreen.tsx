@@ -6,17 +6,21 @@ import { Screen } from '../components/Screen';
 import type { AppScreenProps } from '../navigation/types';
 import { colors } from '../theme';
 
-export function RecordSavedScreen({ navigation }: AppScreenProps<'RecordSaved'>) {
+export function RecordSavedScreen({ navigation, route }: AppScreenProps<'RecordSaved'>) {
+  const { recordId, edited } = route.params;
+
   return (
     <Screen contentStyle={styles.content}>
       <View style={styles.center}>
         <IconCircle icon="check" size={104} iconSize={48} />
         <View style={styles.texts}>
           <AppText variant="titleMd" align="center" accessibilityRole="header">
-            Registo guardado
+            {edited ? 'Registo atualizado' : 'Registo guardado'}
           </AppText>
           <AppText align="center" color={colors.textSecondary}>
-            Obrigado por tirares um momento para ti. Cada registo ajuda-te a perceber melhor como tens estado.
+            {edited
+              ? 'As alterações ao registo de hoje foram guardadas.'
+              : 'Obrigado por tirares um momento para ti. Cada registo ajuda-te a perceber melhor como tens estado.'}
           </AppText>
         </View>
       </View>
@@ -24,6 +28,8 @@ export function RecordSavedScreen({ navigation }: AppScreenProps<'RecordSaved'>)
       <View style={styles.actions}>
         <AppButton label="Conversar com o assistente" onPress={() => navigation.replace('Chat')} />
         <AppButton label="Ver a minha evolução" variant="secondary" onPress={() => navigation.replace('Dashboard')} />
+        <AppButton label="Alterar registo de hoje" variant="secondary"
+          onPress={() => navigation.replace('Record', { editRecordId: recordId })} />
         <AppButton label="Voltar ao início" variant="text" onPress={() => navigation.popToTop()} />
       </View>
     </Screen>

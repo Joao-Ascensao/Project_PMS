@@ -5,6 +5,7 @@ import {
   Animated,
   Easing,
   KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -12,6 +13,7 @@ import {
   View,
   type ScrollViewInstance,
 } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import * as Speech from 'expo-speech';
@@ -36,10 +38,25 @@ import type { AppScreenProps } from '../navigation/types';
 import { colors, fonts, radius } from '../theme';
 import { formatClock } from '../utils/dates';
 
-type VoiceState = 'idle' | 'recording' | 'transcribing';
+type VoiceState = 'idle' | 'starting' | 'recording' | 'stopping' | 'transcribing';
 type Failed = { text: string; viaVoice: boolean; message: string; crisis: boolean };
 
 const MAX_RECORDING_MS = 60_000;
+const VOICE_RECORDING_OPTIONS = { ...RecordingPresets.HIGH_QUALITY, numberOfChannels: 1, bitRate: 64_000 };
+const VOICE_LABELS: Record<Exclude<VoiceState, 'idle'>, string> = {
+  starting: 'A preparar o microfone…',
+  recording: 'A ouvir…',
+  stopping: 'A terminar a gravação…',
+  transcribing: 'A passar a texto…',
+};
+
+function revokeWebRecording(uri: string | null) {
+  if (Platform.OS === 'web' && uri?.startsWith('blob:')) URL.revokeObjectURL(uri);
+}
+
+function restorePlayback() {
+  return setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => undefined);
+}
 
 /** RF4, RF5 e RF7: conversa com o assistente, sugestões e voz. */
 export function ChatScreen({ navigation }: AppScreenProps<'Chat'>) {
@@ -55,12 +72,35 @@ export function ChatScreen({ navigation }: AppScreenProps<'Chat'>) {
   const [provider, setProvider] = useState('');
   const [confirmClear, setConfirmClear] = useState(false);
   const [readAloud, setReadAloud] = useState(false);
-  const [voice, setVoice] = useState<VoiceState>('idle');
+  const [voice, setVoiceState] = useState<VoiceState>('idle');
   const [voiceError, setVoiceError] = useState('');
   const scrollRef = useRef<ScrollViewInstance>(null);
+  const voicePhase = useRef<VoiceState>('idle');
+  const voiceSession = useRef(0);
 
-  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const recorder = useAudioRecorder(VOICE_RECORDING_OPTIONS);
   const recorderState = useAudioRecorderState(recorder, 250);
+
+  const setVoice = useCallback((phase: VoiceState) => {
+    voicePhase.current = phase;
+    setVoiceState(phase);
+  }, []);
+
+  const finishRecording = useCallback(async () => {
+    try {
+      await recorder.stop();
+      return recorder.uri;
+    } finally {
+      await restorePlayback();
+    }
+  }, [recorder]);
+
+  useFocusEffect(useCallback(() => () => {
+    voiceSession.current += 1;
+    if (voicePhase.current !== 'recording') return;
+    setVoice('stopping');
+    void finishRecording().then(revokeWebRecording).catch(() => undefined).finally(() => setVoice('idle'));
+  }, [finishRecording, setVoice]));
 
   const loadMessages = useCallback(async () => {
     setLoading(true);
@@ -81,12 +121,12 @@ export function ChatScreen({ navigation }: AppScreenProps<'Chat'>) {
       .then((h) => setProvider(h.assistantProvider))
       .catch(() => undefined);
     return () => {
-      void Speech.stop();
+      void Speech.stop().catch(() => undefined);
     };
   }, [loadMessages]);
 
   const speak = useCallback((text: string) => {
-    void Speech.stop();
+    void Speech.stop().catch(() => undefined);
     Speech.speak(text, { language: 'pt-PT', rate: 0.95 });
   }, []);
 
@@ -113,56 +153,99 @@ export function ChatScreen({ navigation }: AppScreenProps<'Chat'>) {
   );
 
   async function startRecording() {
+    if (consentOpen || pending || voicePhase.current !== 'idle') return;
+    const session = voiceSession.current;
+    setVoice('starting');
     setVoiceError('');
-    const permission = await requestRecordingPermissionsAsync();
-    if (!permission.granted) {
-      setVoiceError('Sem acesso ao microfone. Dá permissão nas definições do telemóvel para usares a voz.');
-      return;
-    }
+    let prepared = false;
+    let started = false;
+    let changedAudioMode = false;
     try {
-      await Speech.stop();
-      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+      if (Platform.OS === 'web') {
+        if (!globalThis.isSecureContext) {
+          setVoiceError('Para usar o microfone no navegador, abre a app em localhost ou através de HTTPS.');
+          return;
+        }
+        if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+          setVoiceError('Este navegador não permite gravar áudio. Experimenta outro navegador.');
+          return;
+        }
+      } else {
+        const permission = await requestRecordingPermissionsAsync();
+        if (session !== voiceSession.current) return;
+        if (!permission.granted) {
+          setVoiceError('Sem acesso ao microfone. Dá permissão nas definições do telemóvel para usares a voz.');
+          return;
+        }
+        changedAudioMode = true;
+        await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+        if (session !== voiceSession.current) return;
+      }
+
+      if (readAloud) void Speech.stop().catch(() => undefined);
       await recorder.prepareToRecordAsync();
+      prepared = true;
+      if (session !== voiceSession.current && Platform.OS !== 'web') return;
+      // Na web, parar o MediaRecorder depois de o iniciar liberta o microfone.
       recorder.record();
+      if (!recorder.isRecording) throw new Error('O microfone não começou a gravar.');
+      if (session !== voiceSession.current) return;
+      started = true;
       setVoice('recording');
-    } catch {
-      setVoiceError('Não foi possível começar a gravar. Tenta outra vez.');
-      setVoice('idle');
+    } catch (error) {
+      if (session === voiceSession.current) {
+        const name = error instanceof Error ? error.name : '';
+        if (Platform.OS === 'web' && (name === 'NotAllowedError' || name === 'SecurityError')) {
+          setVoiceError('Sem acesso ao microfone. Autoriza o microfone nas permissões deste site e tenta outra vez.');
+        } else if (Platform.OS === 'web' && name === 'NotFoundError') {
+          setVoiceError('O navegador não encontrou um microfone. Liga um microfone e tenta outra vez.');
+        } else {
+          setVoiceError('Não foi possível começar a gravar. Tenta outra vez.');
+        }
+      }
+    } finally {
+      if (!started) {
+        if (prepared) await finishRecording().then(revokeWebRecording).catch(() => undefined);
+        else if (changedAudioMode) await restorePlayback();
+        setVoice('idle');
+      }
     }
   }
 
   const stopRecording = useCallback(
     async (sendIt: boolean) => {
+      if (voicePhase.current !== 'recording') return;
+      const session = voiceSession.current;
+      setVoice('stopping');
+      let uri: string | null = null;
+      let transcribing = false;
       try {
-        await recorder.stop();
-      } catch {
-        // A gravação já tinha parado.
-      }
-      await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => undefined);
+        uri = await finishRecording();
+        if (!sendIt || session !== voiceSession.current) return;
+        if (!uri || (Platform.OS !== 'web' && recorder.getStatus().fileSize === 0)) {
+          setVoiceError('A gravação ficou vazia. Tenta outra vez.');
+          return;
+        }
 
-      if (!sendIt) {
-        setVoice('idle');
-        return;
-      }
-      const uri = recorder.uri;
-      if (!uri) {
-        setVoice('idle');
-        setVoiceError('A gravação ficou vazia. Tenta outra vez.');
-        return;
-      }
-
-      setVoice('transcribing');
-      try {
+        transcribing = true;
+        setVoice('transcribing');
         const { text } = await chatApi.transcribe(uri);
-        setVoice('idle');
-        if (text.trim()) await send(text, true);
+        if (session !== voiceSession.current) return;
+        if (text.trim()) void send(text, true);
         else setVoiceError('Não percebi o que disseste. Tenta outra vez, mais perto do microfone.');
       } catch (e) {
+        if (!sendIt || session !== voiceSession.current) return;
+        if (e instanceof ApiError && e.code === 'consent_required') setConsentOpen(true);
+        const message = transcribing
+          ? 'Não foi possível passar o áudio a texto.'
+          : 'Não foi possível terminar a gravação. Tenta outra vez.';
+        setVoiceError(e instanceof ApiError ? e.message : message);
+      } finally {
+        revokeWebRecording(uri);
         setVoice('idle');
-        setVoiceError(e instanceof ApiError ? e.message : 'Não foi possível passar o áudio a texto.');
       }
     },
-    [recorder, send],
+    [finishRecording, recorder, send, setVoice],
   );
 
   // Pára sozinho ao fim de um minuto.
@@ -196,7 +279,7 @@ export function ChatScreen({ navigation }: AppScreenProps<'Chat'>) {
   }
 
   function toggleReadAloud() {
-    if (readAloud) void Speech.stop();
+    if (readAloud) void Speech.stop().catch(() => undefined);
     setReadAloud((on) => !on);
   }
 
@@ -314,7 +397,7 @@ export function ChatScreen({ navigation }: AppScreenProps<'Chat'>) {
         ) : (
           <View style={styles.voicePanel}>
             <AppText variant="bodyStrong" color={colors.primary}>
-              {voice === 'recording' ? 'A ouvir…' : 'A passar a texto…'}
+              {VOICE_LABELS[voice]}
             </AppText>
             {voice === 'recording' ? (
               <AppText variant="caption" color={colors.textSecondary}>
@@ -324,22 +407,25 @@ export function ChatScreen({ navigation }: AppScreenProps<'Chat'>) {
               <ActivityIndicator color={colors.primary} />
             )}
             <VoiceWave active={voice === 'recording'} />
-            <View style={styles.voiceControls}>
-              <IconButton icon="x" label="Cancelar gravação" onPress={() => void stopRecording(false)} disabled={voice !== 'recording'} />
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Parar e enviar"
-                disabled={voice !== 'recording'}
-                onPress={() => void stopRecording(true)}
-                style={({ pressed }) => [styles.stop, (pressed || voice !== 'recording') && { opacity: 0.8 }]}
-              >
-                <Feather name="square" size={30} color={colors.onPrimary} />
-              </Pressable>
-              <View style={styles.balance} />
-            </View>
-            <AppText variant="caption" color={colors.textSecondary}>
-              Toca no botão para parar e enviar
-            </AppText>
+            {voice === 'recording' ? (
+              <>
+                <View style={styles.voiceControls}>
+                  <IconButton icon="x" label="Cancelar gravação" onPress={() => void stopRecording(false)} />
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Parar e enviar"
+                    onPress={() => void stopRecording(true)}
+                    style={({ pressed }) => [styles.stop, pressed && { opacity: 0.8 }]}
+                  >
+                    <Feather name="square" size={30} color={colors.onPrimary} />
+                  </Pressable>
+                  <View style={styles.balance} />
+                </View>
+                <AppText variant="caption" color={colors.textSecondary}>
+                  Toca no botão para parar e enviar
+                </AppText>
+              </>
+            ) : null}
           </View>
         )}
       </KeyboardAvoidingView>

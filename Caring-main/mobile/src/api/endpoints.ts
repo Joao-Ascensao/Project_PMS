@@ -1,6 +1,7 @@
+import { File } from 'expo-file-system';
 import { Platform } from 'react-native';
-import { api } from './client';
-import type { ChatMessage, Dashboard, Health, Me, Period, RecordDto, SendMessageResponse, TokenResponse } from './types';
+import { ApiError, api } from './client';
+import type { ChatMessage, Dashboard, Health, Me, Period, RecordDto, SendMessageResponse, TodayRecord, TokenResponse } from './types';
 
 export const authApi = {
   login: (email: string, password: string) =>
@@ -13,11 +14,23 @@ export const authApi = {
 };
 
 export const recordsApi = {
+  today: () => api<TodayRecord>('/api/records/today'),
   create: (mood: number, stress: number) => api<RecordDto>('/api/records', { method: 'POST', body: { mood, stress } }),
+  update: (id: number, mood: number, stress: number) =>
+    api<RecordDto>(`/api/records/${id}`, { method: 'PUT', body: { mood, stress } }),
 };
 
 export const dashboardApi = {
   get: (period: Period) => api<Dashboard>(`/api/dashboard?period=${period}`),
+};
+
+const audioExtensions: Record<string, string> = {
+  'audio/webm': 'webm',
+  'video/webm': 'webm',
+  'audio/mp4': 'mp4',
+  'video/mp4': 'mp4',
+  'audio/ogg': 'ogg',
+  'audio/wav': 'wav',
 };
 
 export const chatApi = {
@@ -37,10 +50,15 @@ export const chatApi = {
     const form = new FormData();
     if (Platform.OS === 'web') {
       const blob = await (await fetch(uri)).blob();
-      form.append('audio', blob, 'mensagem.webm');
+      if (blob.size === 0) throw new ApiError(0, 'A gravação ficou vazia. Tenta outra vez.');
+      const mimeType = blob.type.split(';')[0].trim().toLowerCase();
+      const extension = audioExtensions[mimeType];
+      if (!extension) throw new ApiError(0, 'O formato de gravação deste navegador não é suportado. Experimenta outro navegador.');
+      form.append('audio', blob, `mensagem.${extension}`);
     } else {
-      // Em React Native, um ficheiro local envia-se com { uri, name, type }.
-      form.append('audio', { uri, name: 'mensagem.m4a', type: 'audio/m4a' } as unknown as Blob);
+      const file = new File(uri);
+      if (!file.exists || file.size === 0) throw new ApiError(0, 'A gravação ficou vazia. Tenta outra vez.');
+      form.append('audio', file);
     }
     return api<{ text: string }>('/api/chat/transcribe', { method: 'POST', form });
   },

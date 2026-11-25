@@ -1,3 +1,4 @@
+import { fetch as expoFetch } from 'expo/fetch';
 import { API_URL } from '../config';
 import { clearSession, saveSession, type Session } from '../auth/sessionStorage';
 import type { TokenResponse } from './types';
@@ -69,7 +70,7 @@ async function refreshSession(): Promise<boolean> {
 }
 
 type RequestOptions = {
-  method?: 'GET' | 'POST' | 'DELETE';
+  method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
   body?: unknown;
   form?: FormData;
   auth?: boolean;
@@ -86,7 +87,8 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
     const headers: Record<string, string> = { Accept: 'application/json' };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     if (auth && session) headers.Authorization = `Bearer ${session.accessToken}`;
-    return fetch(`${API_URL}${path}`, {
+    const sendRequest = form ? expoFetch : fetch;
+    return sendRequest(`${API_URL}${path}`, {
       method,
       headers,
       body: form ?? (body !== undefined ? JSON.stringify(body) : undefined),

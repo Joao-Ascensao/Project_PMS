@@ -21,6 +21,11 @@ export type RecordDto = {
   createdAt: string;
 };
 
+export type TodayRecord = {
+  date: string;
+  record: RecordDto | null;
+};
+
 export type Period = 'week' | 'month';
 
 export type DashboardDay = {
