@@ -3,6 +3,7 @@ import {
   AccessibilityInfo,
   ActivityIndicator,
   Animated,
+  AppState,
   Easing,
   KeyboardAvoidingView,
   Platform,
@@ -25,7 +26,7 @@ import {
   useAudioRecorderState,
 } from 'expo-audio';
 import { ApiError } from '../api/client';
-import { chatApi } from '../api/endpoints';
+import { chatApi, recordsApi } from '../api/endpoints';
 import type { ChatMessage } from '../api/types';
 import { firstName, useAuth } from '../auth/AuthContext';
 import { AppText } from '../components/AppText';
@@ -69,6 +70,7 @@ export function ChatScreen({ navigation }: AppScreenProps<'Chat'>) {
   const [failed, setFailed] = useState<Failed | null>(null);
   const [consentOpen, setConsentOpen] = useState(!user?.chatConsent);
   const [accepting, setAccepting] = useState(false);
+  const [missingTodayRecord, setMissingTodayRecord] = useState(false);
   const [provider, setProvider] = useState('');
   const [confirmClear, setConfirmClear] = useState(false);
   const [readAloud, setReadAloud] = useState(false);
@@ -101,6 +103,33 @@ export function ChatScreen({ navigation }: AppScreenProps<'Chat'>) {
     setVoice('stopping');
     void finishRecording().then(revokeWebRecording).catch(() => undefined).finally(() => setVoice('idle'));
   }, [finishRecording, setVoice]));
+
+  useFocusEffect(useCallback(() => {
+    if (consentOpen) {
+      setMissingTodayRecord(false);
+      return;
+    }
+
+    let request = 0;
+    function checkToday() {
+      const current = ++request;
+      setMissingTodayRecord(false);
+      recordsApi.today()
+        .then(({ record }) => {
+          if (current === request) setMissingTodayRecord(record === null);
+        })
+        .catch(() => undefined);
+    }
+
+    checkToday();
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') checkToday();
+    });
+    return () => {
+      request += 1;
+      subscription.remove();
+    };
+  }, [consentOpen]));
 
   const loadMessages = useCallback(async () => {
     setLoading(true);
@@ -284,6 +313,8 @@ export function ChatScreen({ navigation }: AppScreenProps<'Chat'>) {
   }
 
   const busy = pending !== null || voice !== 'idle';
+  const lastMessage = messages[messages.length - 1];
+  const showRecordReminder = missingTodayRecord && !consentOpen && !loading && !busy && !failed?.crisis && !lastMessage?.crisis;
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom', 'left', 'right']}>
@@ -366,6 +397,13 @@ export function ChatScreen({ navigation }: AppScreenProps<'Chat'>) {
             </View>
           ) : null}
         </ScrollView>
+
+        {showRecordReminder ? (
+          <View style={styles.recordReminder} accessibilityLiveRegion="polite">
+            <ChatBubble role="assistant" text="Ainda não fizeste o teu registo emocional de hoje." />
+            <InlineAction label="Fazer o registo de hoje" onPress={() => navigation.navigate('Record')} />
+          </View>
+        ) : null}
 
         {voiceError ? (
           <View style={styles.voiceError}>
@@ -545,6 +583,7 @@ const styles = StyleSheet.create({
   disclaimer: { paddingHorizontal: 24, marginBottom: 4 },
   failed: { opacity: 0.6 },
   inlineAction: { marginTop: 6, alignSelf: 'flex-start' },
+  recordReminder: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 8, backgroundColor: colors.bg },
   voiceError: { paddingHorizontal: 16, paddingTop: 8, backgroundColor: colors.bg },
   inputBar: {
     flexDirection: 'row',

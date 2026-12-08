@@ -9,7 +9,7 @@ import type { AppScreenProps } from '../navigation/types';
 import { colors, fonts, radius } from '../theme';
 import { formatClock } from '../utils/dates';
 
-/** RF5: pausas de descompressão curtas, abertas a partir das sugestões do assistente. */
+/** RF5: pausas de descompressão curtas, disponíveis no início e nas sugestões do assistente. */
 export function ExerciseScreen({ navigation, route }: AppScreenProps<'Exercise'>) {
   const exercise = getExercise(route.params.id);
   const total = (exercise?.minutes ?? 1) * 60;

@@ -6,12 +6,14 @@ import { AppButton, IconButton } from '../components/Buttons';
 import { ActionCard, IconCircle, Notice } from '../components/Cards';
 import { Dialog } from '../components/Dialog';
 import { Screen } from '../components/Screen';
+import { EXERCISES } from '../data/exercises';
 import type { AppScreenProps } from '../navigation/types';
 import { colors } from '../theme';
 
 export function HomeScreen({ navigation }: AppScreenProps<'Home'>) {
   const { user, logout } = useAuth();
   const [confirmLogout, setConfirmLogout] = useState(false);
+  const [exercisesOpen, setExercisesOpen] = useState(false);
 
   return (
     <Screen contentStyle={styles.content}>
@@ -39,6 +41,8 @@ export function HomeScreen({ navigation }: AppScreenProps<'Home'>) {
           onPress={() => navigation.navigate('Chat')} />
         <ActionCard icon="trending-up" title="Consultar evolução" description="Vê como tens estado"
           onPress={() => navigation.navigate('Dashboard')} />
+        <ActionCard icon="wind" title="Atividades de descompressão" description="Escolhe uma pausa curta"
+          onPress={() => setExercisesOpen(true)} />
       </View>
 
       <View style={styles.spacer} />
@@ -46,6 +50,29 @@ export function HomeScreen({ navigation }: AppScreenProps<'Home'>) {
       <Notice>
         O assistente não substitui um profissional de saúde. Em caso de urgência, liga 112 ou SNS 24 (808 24 24 24).
       </Notice>
+
+      <Dialog
+        visible={exercisesOpen}
+        icon="wind"
+        title="Atividades de descompressão"
+        onDismiss={() => setExercisesOpen(false)}
+        actions={<AppButton label="Voltar" variant="text" onPress={() => setExercisesOpen(false)} />}
+      >
+        <View style={styles.cards}>
+          {Object.values(EXERCISES).map((exercise) => (
+            <ActionCard
+              key={exercise.id}
+              icon={exercise.icon}
+              title={exercise.title}
+              description={`${exercise.minutes} min`}
+              onPress={() => {
+                setExercisesOpen(false);
+                navigation.navigate('Exercise', { id: exercise.id });
+              }}
+            />
+          ))}
+        </View>
+      </Dialog>
 
       <Dialog
         visible={confirmLogout}

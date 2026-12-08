@@ -4,6 +4,7 @@ public enum ChatRole
 {
     User,
     Assistant,
+    ContextReset,
 }
 
 public class ChatMessage
@@ -27,4 +28,12 @@ public class ChatMessage
     public bool CrisisDetected { get; set; }
 
     public DateTime CreatedAtUtc { get; set; }
+
+    public static ChatMessage CreateContextReset(int userId, DateTime now) => new()
+    {
+        UserId = userId,
+        Role = ChatRole.ContextReset,
+        Content = string.Empty,
+        CreatedAtUtc = now,
+    };
 }

@@ -44,6 +44,14 @@ const LABELS = {
   stress: { name: 'Stress', min: 'Nenhum', max: 'Muito' },
 };
 
+const FACE_COLORS = [
+  { ink: '#B4232D', fill: '#FBE2E5' },
+  { ink: '#B64B17', fill: '#FCE6D8' },
+  { ink: '#855B00', fill: '#FBEDC5' },
+  { ink: '#547026', fill: '#E8F0D8' },
+  { ink: '#23734B', fill: '#DDF0E4' },
+];
+
 type Props = {
   kind: 'mood' | 'stress';
   value: number | null;
@@ -62,6 +70,7 @@ export function EmotionScale({ kind, value, onChange }: Props) {
         {[1, 2, 3, 4, 5].map((level) => {
           const selected = value === level;
           const face = kind === 'mood' ? level : 6 - level;
+          const { ink, fill } = FACE_COLORS[face - 1];
           const tint = selected ? colors.primary : colors.textSecondary;
           return (
             <Pressable
@@ -72,8 +81,8 @@ export function EmotionScale({ kind, value, onChange }: Props) {
               onPress={() => onChange(level)}
               style={styles.option}
             >
-              <View style={[styles.circle, selected && styles.circleSelected]}>
-                <Face level={face} color={tint} />
+              <View style={[styles.circle, { backgroundColor: fill, borderColor: ink }, selected && styles.circleSelected]}>
+                <Face level={face} color={ink} />
               </View>
               <AppText variant="captionStrong" color={tint}>
                 {level}
@@ -104,10 +113,8 @@ const styles = StyleSheet.create({
     borderRadius: 27,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.surface,
     borderWidth: 1.5,
-    borderColor: colors.border,
   },
-  circleSelected: { backgroundColor: colors.primarySoft, borderColor: colors.primary, borderWidth: 2 },
+  circleSelected: { borderWidth: 3, borderColor: colors.text },
   legend: { flexDirection: 'row', justifyContent: 'space-between' },
 });

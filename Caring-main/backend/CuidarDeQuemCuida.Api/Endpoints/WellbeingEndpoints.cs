@@ -52,6 +52,7 @@ public static class WellbeingEndpoints
             CreatedAtUtc = now,
         };
         db.EmotionalRecords.Add(record);
+        db.ChatMessages.Add(ChatMessage.CreateContextReset(userId, now));
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
 
@@ -82,9 +83,13 @@ public static class WellbeingEndpoints
                 extensions: new Dictionary<string, object?> { ["code"] = "record_not_today" });
         }
 
-        record.Mood = request.Mood;
-        record.Stress = request.Stress;
-        await db.SaveChangesAsync(ct);
+        if (record.Mood != request.Mood || record.Stress != request.Stress)
+        {
+            record.Mood = request.Mood;
+            record.Stress = request.Stress;
+            db.ChatMessages.Add(ChatMessage.CreateContextReset(record.UserId, clock.UtcNow));
+            await db.SaveChangesAsync(ct);
+        }
         await transaction.CommitAsync(ct);
         return TypedResults.Ok(ToDto(record));
     }

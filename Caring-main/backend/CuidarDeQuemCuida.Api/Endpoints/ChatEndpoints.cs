@@ -1,7 +1,9 @@
+using System.Data;
 using System.Security.Claims;
 using CuidarDeQuemCuida.Api.Assistant;
 using CuidarDeQuemCuida.Api.Contracts;
 using CuidarDeQuemCuida.Api.Data;
+using CuidarDeQuemCuida.Api.Domain;
 using CuidarDeQuemCuida.Api.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 
@@ -28,7 +30,7 @@ public static class ChatEndpoints
     {
         var userId = principal.GetUserId();
         var messages = await db.ChatMessages
-            .Where(m => m.UserId == userId)
+            .Where(m => m.UserId == userId && m.Role != ChatRole.ContextReset)
             .OrderByDescending(m => m.CreatedAtUtc)
             .ThenByDescending(m => m.Id)
             .Take(100)
@@ -38,12 +40,15 @@ public static class ChatEndpoints
         return TypedResults.Ok(messages.Select(ChatService.ToDto).ToList());
     }
 
-    private static async Task<IResult> DeleteMessages(ClaimsPrincipal principal, AppDbContext db, CancellationToken ct)
+    private static async Task<IResult> DeleteMessages(
+        ClaimsPrincipal principal, AppDbContext db, LocalClock clock, CancellationToken ct)
     {
         var userId = principal.GetUserId();
-        var messages = await db.ChatMessages.Where(m => m.UserId == userId).ToListAsync(ct);
-        db.ChatMessages.RemoveRange(messages);
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        await db.ChatMessages.Where(m => m.UserId == userId).ExecuteDeleteAsync(ct);
+        db.ChatMessages.Add(ChatMessage.CreateContextReset(userId, clock.UtcNow));
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         return TypedResults.NoContent();
     }
 
@@ -79,6 +84,13 @@ public static class ChatEndpoints
         if (user.ChatConsentAtUtc is null) return ConsentRequired();
 
         var reply = await chat.ReplyAsync(user, text, request.ViaVoice, ct);
+        if (reply.ContextChanged)
+        {
+            return TypedResults.Problem(
+                title: "A conversa mudou entretanto. Tenta enviar a mensagem outra vez.",
+                statusCode: StatusCodes.Status409Conflict,
+                extensions: new Dictionary<string, object?> { ["code"] = "chat_context_changed", ["crisis"] = reply.Crisis });
+        }
         if (reply.Error is { } error) return AssistantError(error, reply.Crisis, isTranscription: false);
 
         return TypedResults.Ok(new SendMessageResponse(

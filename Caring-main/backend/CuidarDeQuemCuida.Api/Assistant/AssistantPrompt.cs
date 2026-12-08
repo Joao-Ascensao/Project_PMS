@@ -14,6 +14,10 @@ public static class AssistantPrompt
     {
         var firstName = user.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? user.Name;
         var today = clock.Today;
+        var recordedToday = lastRecord is not null && clock.ToLocalDate(lastRecord.CreatedAtUtc) == today;
+        var recordGuidance = recordedToday
+            ? "A pessoa já fez o registo emocional de hoje. Se o assunto surgir, confirma que está feito. Usa o humor e o stress como contexto quando ajudarem a responder e evita pedir outro registo hoje."
+            : "A pessoa ainda não fez o registo emocional de hoje. Se perguntar pelo registo ou se o tema surgir na conversa, diz-lhe que o de hoje ainda está por fazer e que o pode fazer no ecrã inicial. Evita repetir o lembrete.";
 
         var prompt = $"""
             És o assistente virtual da app "Cuidar de Quem Cuida", que dá apoio emocional a cuidadores informais em Portugal: pessoas que cuidam, sem ser por profissão, de um familiar ou amigo em situação de dependência.
@@ -35,10 +39,14 @@ public static class AssistantPrompt
             Quando fizer sentido, propõe UMA destas pausas curtas, nunca mais de uma por resposta. Apresenta-a numa frase e termina a resposta com a etiqueta exata, numa linha própria. Não inventes outras etiquetas. Se a pessoa só quer desabafar, ouve primeiro e não sugiras nada ainda.
             {SuggestionCatalog.PromptList()}
 
+            Registo emocional:
+            {recordGuidance}
+            Para responder sobre o registo de hoje, usa a data e os valores confirmados no contexto abaixo.
+
             Contexto (usa só se for útil; não o recites):
             - Nome da pessoa: {firstName}.
             - Hoje é {PtDates.Long(today)}.
-            - {DescribeRecord(lastRecord, clock)}
+            - {DescribeRecord(lastRecord, clock, today)}
             """;
 
         if (crisis)
@@ -46,19 +54,19 @@ public static class AssistantPrompt
             prompt += """
 
 
-                ATENÇÃO: a última mensagem da pessoa tem sinais de risco. Responde com cuidado e calor humano, sem dramatizar. Pede que ligue já para o 112 se estiver em perigo, e indica o SNS 24 (808 24 24 24) para falar com alguém. Não proponhas pausas de descompressão nesta resposta.
+                ATENÇÃO: a última mensagem da pessoa tem sinais de risco. Responde com cuidado e calor humano, sem dramatizar. Pede que ligue já para o 112 se estiver em perigo, e indica o SNS 24 (808 24 24 24) para falar com alguém. Não proponhas pausas de descompressão nesta resposta. Deixa o registo emocional para outra altura.
                 """;
         }
 
         return prompt;
     }
 
-    private static string DescribeRecord(EmotionalRecord? record, LocalClock clock)
+    private static string DescribeRecord(EmotionalRecord? record, LocalClock clock, DateOnly today)
     {
         if (record is null) return "Ainda não fez nenhum registo emocional.";
 
         var day = clock.ToLocalDate(record.CreatedAtUtc);
-        var daysAgo = clock.Today.DayNumber - day.DayNumber;
+        var daysAgo = today.DayNumber - day.DayNumber;
         if (daysAgo > 7) return "Não faz um registo emocional há mais de uma semana.";
 
         var when = daysAgo switch

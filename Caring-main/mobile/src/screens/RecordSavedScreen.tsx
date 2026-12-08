@@ -26,7 +26,7 @@ export function RecordSavedScreen({ navigation, route }: AppScreenProps<'RecordS
       </View>
 
       <View style={styles.actions}>
-        <AppButton label="Conversar com o assistente" onPress={() => navigation.replace('Chat')} />
+        <AppButton label="Conversar com o assistente" onPress={() => navigation.popTo('Chat')} />
         <AppButton label="Ver a minha evolução" variant="secondary" onPress={() => navigation.replace('Dashboard')} />
         <AppButton label="Alterar registo de hoje" variant="secondary"
           onPress={() => navigation.replace('Record', { editRecordId: recordId })} />
